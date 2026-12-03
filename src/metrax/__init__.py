@@ -37,6 +37,7 @@ Dice = image_metrics.Dice
 FBetaScore = classification_metrics.FBetaScore
 IoU = image_metrics.IoU
 MAE = regression_metrics.MAE
+MAPE = regression_metrics.MAPE
 MRR = ranking_metrics.MRR
 MSE = regression_metrics.MSE
 MSLE = regression_metrics.MSLE
@@ -80,6 +81,7 @@ __all__ = [
     "FBetaScore",
     "IoU",
     "MAE",
+    "MAPE",
     "MRR",
     "MSE",
     "MSLE",

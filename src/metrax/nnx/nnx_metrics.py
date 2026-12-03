@@ -125,6 +125,13 @@ class MAE(NnxWrapper):
     super().__init__(metrax.MAE)
 
 
+class MAPE(NnxWrapper):
+  """An NNX class for the Metrax metric MAPE."""
+
+  def __init__(self):
+    super().__init__(metrax.MAPE)
+
+
 class MRR(NnxWrapper):
   """An NNX class for the Metrax metric MRR."""
 

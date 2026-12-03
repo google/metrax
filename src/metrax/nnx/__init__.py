@@ -31,6 +31,7 @@ Dice = nnx_metrics.Dice
 FBetaScore = nnx_metrics.FBetaScore
 IoU = nnx_metrics.IoU
 MAE = nnx_metrics.MAE
+MAPE = nnx_metrics.MAPE
 MRR = nnx_metrics.MRR
 MSE = nnx_metrics.MSE
 MSLE = nnx_metrics.MSLE
@@ -72,6 +73,7 @@ __all__ = [
     "IoU",
     "MRR",
     "MAE",
+    "MAPE",
     "MSE",
     "MulticlassCalibrationError",
     "NDCGAtK",
