@@ -402,3 +402,60 @@ class SpearmanRankCorrelation(clu_metrics.Metric):
       return base.divide_no_nan(r_num, r_den)
 
     return pearson_correlation(rank_preds, rank_labels)
+
+
+@flax.struct.dataclass
+class MAPE(base.Average):
+  r"""Computes Mean Absolute Percentage Error (MAPE) for regression problems.
+
+  Follows the TorchMetrics `MeanAbsolutePercentageError` standard (fractional
+  scale):
+
+  .. math::
+      \text{MAPE} = \frac{1}{N} \sum_{i=1}^{N}
+      \frac{|y_i - \hat{y}_i|}{\max(|y_i|, \epsilon)}
+
+  When sample weights :math:`w_i` are provided:
+
+  .. math::
+      \text{MAPE} = \frac{\sum_{i=1}^{N} w_i \frac{|y_i - \hat{y}_i|}
+      {\max(|y_i|, \epsilon)}}{\sum_{i=1}^{N} w_i}
+
+  where:
+      - :math:`y_i` are true values
+      - :math:`\hat{y}_i` are predictions
+      - :math:`w_i` are sample weights
+      - :math:`\epsilon` is a small lower bound to avoid division by zero
+  """
+
+  @classmethod
+  def from_model_output(  # pyrefly: ignore[bad-override]
+      cls,
+      predictions: jax.Array,
+      labels: jax.Array,
+      sample_weights: jax.Array | None = None,
+      epsilon: float = 1.17e-6,
+  ) -> 'MAPE':
+    """Updates the metric.
+
+    Args:
+      predictions: Floating-point array of predicted values.
+      labels: Floating-point array of ground-truth values with the same shape as
+        `predictions`.
+      sample_weights: Optional array of sample weights broadcastable to
+        `labels`.
+      epsilon: Lower bound for `abs(labels)` to avoid division by zero. Defaults
+        to `1.17e-6`.
+
+    Returns:
+      Updated `MAPE` metric instance.
+    """
+    predictions = predictions.astype(jnp.float32)
+    labels = labels.astype(jnp.float32)
+    abs_per_error = jnp.abs(predictions - labels) / jnp.maximum(
+        jnp.abs(labels), epsilon
+    )
+    return super().from_model_output(  # pyrefly: ignore[bad-return]
+        values=abs_per_error,
+        sample_weights=sample_weights,
+    )

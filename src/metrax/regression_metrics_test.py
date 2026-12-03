@@ -163,6 +163,12 @@ class RegressionMetricsTest(parameterized.TestCase):
     self.assertEqual(m.sum_of_squared_error, jnp.array(0, jnp.float32))
     self.assertEqual(m.sum_of_squared_label, jnp.array(0, jnp.float32))
 
+  def test_mape_empty(self):
+    """Tests the `empty` method of the `MAPE` class."""
+    m = metrax.MAPE.empty()
+    self.assertEqual(m.total, jnp.array(0, jnp.float32))
+    self.assertEqual(m.count, jnp.array(0, jnp.int32))
+
   @parameterized.named_parameters(
       ('basic_f16', OUTPUT_LABELS, OUTPUT_PREDS_F16, None),
       ('basic_f32', OUTPUT_LABELS, OUTPUT_PREDS_F32, None),
@@ -423,6 +429,94 @@ class RegressionMetricsTest(parameterized.TestCase):
         expected,
         rtol=rtol,
         atol=atol,
+    )
+
+  @parameterized.named_parameters(
+      ('basic_f16', OUTPUT_LABELS + 1.0, OUTPUT_PREDS_F16, None),
+      ('basic_f32', OUTPUT_LABELS + 1.0, OUTPUT_PREDS_F32, None),
+      ('basic_bf16', OUTPUT_LABELS + 1.0, OUTPUT_PREDS_BF16, None),
+      ('batch_size_one', OUTPUT_LABELS_BS1 + 1.0, OUTPUT_PREDS_BS1, None),
+      ('weighted_f16', OUTPUT_LABELS + 1.0, OUTPUT_PREDS_F16, SAMPLE_WEIGHTS),
+      ('weighted_f32', OUTPUT_LABELS + 1.0, OUTPUT_PREDS_F32, SAMPLE_WEIGHTS),
+      ('weighted_bf16', OUTPUT_LABELS + 1.0, OUTPUT_PREDS_BF16, SAMPLE_WEIGHTS),
+      (
+          'fractional_weights_f32',
+          OUTPUT_LABELS + 1.0,
+          OUTPUT_PREDS_F32,
+          np.tile(
+              [0.3, 0.7, 0.0, 1.2, 0.0, 0.0, 0.0, 0.0], (BATCHES, 1)
+          ).astype(np.float32),
+      ),
+  )
+  def test_mape(self, y_true, y_pred, sample_weights):
+    """Test that `MAPE` Metric computes correct values."""
+    y_true = y_true.astype(y_pred.dtype)
+
+    metric = metrax.MAPE.empty()
+    for i, (labels, logits) in enumerate(zip(y_true, y_pred)):
+      weights = None if sample_weights is None else sample_weights[i]
+      update = metrax.MAPE.from_model_output(
+          predictions=logits,
+          labels=labels,
+          sample_weights=weights,
+      )
+      metric = metric.merge(update)
+
+    expected = sklearn_metrics.mean_absolute_percentage_error(
+        y_true.astype('float32').flatten(),
+        y_pred.astype('float32').flatten(),
+        sample_weight=(
+            None
+            if sample_weights is None
+            else sample_weights.astype('float32').flatten()
+        ),
+    )
+    atol = rtol = 1e-2 if y_true.dtype in (jnp.float16, jnp.bfloat16) else 1e-05
+    np.testing.assert_allclose(
+        metric.compute(),
+        expected,
+        rtol=rtol,
+        atol=atol,
+    )
+
+  def test_mape_zero_targets(self):
+    """Tests `MAPE` clamping on zero targets, including float16 stability."""
+    labels = jnp.array([0.0, 1.0, 0.0, 2.0], dtype=jnp.float16)
+    preds = jnp.array([0.5, 1.5, 0.0, 1.0], dtype=jnp.float16)
+    weights = jnp.array([0.3, 0.7, 0.5, 1.2], dtype=jnp.float32)
+
+    # Default TorchMetrics epsilon (1.17e-6) without float16 overflow.
+    m_default = metrax.MAPE.from_model_output(
+        predictions=preds, labels=labels, sample_weights=weights
+    )
+    per_sample = np.abs(
+        np.asarray(preds, dtype=np.float32)
+        - np.asarray(labels, dtype=np.float32)
+    ) / np.maximum(np.abs(np.asarray(labels, dtype=np.float32)), 1.17e-6)
+    expected_default = np.average(per_sample, weights=np.asarray(weights))
+    np.testing.assert_allclose(
+        m_default.compute(), expected_default, rtol=1e-05, atol=1e-05
+    )
+
+    # Parity with Keras MeanAbsolutePercentageError (percentage scale / 100).
+    keras_eps = keras.config.epsilon()
+    m_keras_eps = metrax.MAPE.from_model_output(
+        predictions=preds.astype(jnp.float32),
+        labels=labels.astype(jnp.float32),
+        sample_weights=weights,
+        epsilon=keras_eps,
+    )
+    keras_mape = keras.metrics.MeanAbsolutePercentageError()
+    keras_mape.update_state(
+        np.asarray(labels, dtype=np.float32)[:, None],
+        np.asarray(preds, dtype=np.float32)[:, None],
+        sample_weight=np.asarray(weights),
+    )
+    np.testing.assert_allclose(
+        m_keras_eps.compute(),
+        keras_mape.result() / 100.0,
+        rtol=1e-05,
+        atol=1e-05,
     )
 
 

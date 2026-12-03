@@ -146,6 +146,11 @@ class MetraxTest(parameterized.TestCase):
           {'predictions': OUTPUT_LABELS, 'labels': OUTPUT_PREDS},
       ),
       (
+          'mape',
+          metrax.MAPE,
+          {'predictions': OUTPUT_LABELS, 'labels': OUTPUT_PREDS},
+      ),
+      (
           'mse',
           metrax.MSE,
           {'predictions': OUTPUT_LABELS, 'labels': OUTPUT_PREDS},
