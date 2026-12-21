@@ -14,6 +14,8 @@
 
 """A collection of different metrics for classification models."""
 
+import warnings
+
 from clu import metrics as clu_metrics
 import flax
 import jax
@@ -41,6 +43,26 @@ def _default_threshold(num_thresholds: int) -> jax.Array:
   thresholds = thresholds.at[0].set(-epsilon)
   thresholds = thresholds.at[-1].set(1.0 + epsilon)
   return thresholds
+
+
+def _warn_if_not_probabilities(predictions: jax.Array, metric_name: str):
+  """Warns if concrete `predictions` fall outside [0, 1].
+
+  The curve metrics bin predictions on fixed thresholds in [0, 1], so logits
+  or other unbounded scores are silently clipped into the end bins. Values
+  cannot be inspected under `jit`, so traced inputs are not checked.
+  """
+  if isinstance(predictions, jax.core.Tracer):
+    return
+  lo, hi = float(jnp.min(predictions)), float(jnp.max(predictions))
+  if lo < 0.0 or hi > 1.0:
+    warnings.warn(
+        f'{metric_name} expects predictions in [0, 1] (probabilities) but got'
+        f' values in [{lo:.4g}, {hi:.4g}]. Values outside [0, 1] all fall in'
+        ' the first or last threshold bin, which can make the result'
+        ' meaningless; pass probabilities, not logits.',
+        stacklevel=3,
+    )
 
 
 def _apply_sample_weights(
@@ -339,6 +361,16 @@ class AUCPR(clu_metrics.Metric):
     non monotonic, its value is sensitive to the number of samples along the
     curve (more so than ROC-AUC).
 
+  Note:
+    The curve is a binned approximation: true/false positives are counted at
+    `num_thresholds` evenly spaced thresholds in [0, 1] (multiples of
+    1 / (num_thresholds - 1)), not at every distinct score. Predictions that
+    fall in the same bin cannot be ranked against each other, so the value is
+    unreliable when scores concentrate in a few bins (for example, confidences
+    saturated near 0 or 1), where the curve has too few distinct points.
+    Increase `num_thresholds`, or use an exact rank-based metric when all
+    predictions are available at once.
+
   Attributes:
     true_positives: The count of true positive instances from the given data and
       label at each threshold.
@@ -390,6 +422,7 @@ class AUCPR(clu_metrics.Metric):
       ValueError: If type of `labels` is wrong or the shapes of `predictions`
       and `labels` are incompatible.
     """
+    _warn_if_not_probabilities(predictions, 'AUCPR')
     pred_is_pos = jnp.greater(
         predictions,
         _default_threshold(num_thresholds=num_thresholds)[..., None],
@@ -528,6 +561,16 @@ class AUCROC(clu_metrics.Metric):
   A score of 1 represents perfect classification, while 0.5 represents random
   guessing.
 
+  Note:
+    The curve is a binned approximation: true/false positives are counted at
+    `num_thresholds` evenly spaced thresholds in [0, 1] (multiples of
+    1 / (num_thresholds - 1)), not at every distinct score. Predictions that
+    fall in the same bin cannot be ranked against each other, so the value is
+    unreliable when scores concentrate in a few bins (for example, confidences
+    saturated near 0 or 1), where it moves towards 0.5. Increase
+    `num_thresholds`, or use an exact rank-based AUROC when all predictions are
+    available at once.
+
   Attributes:
     true_positives: The count of true positive instances from the given data and
       label at each threshold.
@@ -580,6 +623,7 @@ class AUCROC(clu_metrics.Metric):
       ValueError: If type of `labels` is wrong or the shapes of `predictions`
       and `labels` are incompatible.
     """
+    _warn_if_not_probabilities(predictions, 'AUCROC')
     pred_is_pos = jnp.greater(
         predictions,
         _default_threshold(num_thresholds=num_thresholds)[..., None],
