@@ -59,6 +59,7 @@ WER = nnx_metrics.WER
 __all__ = [
     "AUCPR",
     "AUCROC",
+    "Accuracy",
     "Average",
     "AveragePrecisionAtK",
     "BinaryAccuracy",
@@ -73,6 +74,7 @@ __all__ = [
     "MRR",
     "MAE",
     "MSE",
+    "MSLE",
     "MulticlassCalibrationError",
     "NDCGAtK",
     "Perplexity",
@@ -80,6 +82,7 @@ __all__ = [
     "PrecisionAtK",
     "PSNR",
     "RMSE",
+    "RMSLE",
     "RSQUARED",
     "Recall",
     "RecallAtK",
