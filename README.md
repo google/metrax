@@ -10,7 +10,7 @@
 ## Vision
 
 While the [JAX ecosystem](https://docs.jax.dev/en/latest/) is powerful, it
-currently lacks a core evaluation metrics library. This absence presents
+previously lacked a core evaluation metrics library. This absence presented
 challenges for users transitioning from other frameworks like TensorFlow or
 PyTorch, which offer built-in metrics reporting capabilities.
 
