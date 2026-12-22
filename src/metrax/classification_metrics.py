@@ -21,6 +21,13 @@ import jax.numpy as jnp
 from metrax import base
 
 
+def _validate_num_thresholds(num_thresholds: int) -> None:
+  if num_thresholds < 2:
+    raise ValueError(
+        f'num_thresholds must be at least 2, but got {num_thresholds}.'
+    )
+
+
 def _default_threshold(num_thresholds: int) -> jax.Array:
   """Returns evenly distributed `num_thresholds` between 0.0 and 1.0.
 
@@ -30,10 +37,7 @@ def _default_threshold(num_thresholds: int) -> jax.Array:
   Returns:
     Evently distributed `num_thresholds` between 0.0 and 1.0.
   """
-  if num_thresholds < 2:
-    raise ValueError(
-        f'num_thresholds must be at least 2, but got {num_thresholds}.'
-    )
+  _validate_num_thresholds(num_thresholds)
   epsilon = 1e-5
   thresholds = jnp.arange(num_thresholds, dtype=jnp.float32) / (
       num_thresholds - 1
@@ -356,11 +360,29 @@ class AUCPR(clu_metrics.Metric):
 
   @classmethod
   def empty(cls) -> 'AUCPR':
+    """Returns an empty AUCPR metric with 200 zeroed threshold counts."""
+    return cls.empty_with_thresholds(num_thresholds=200)
+
+  @classmethod
+  def empty_with_thresholds(cls, num_thresholds: int = 200) -> 'AUCPR':
+    """Returns an empty AUCPR metric with zeroed threshold counts.
+
+    Args:
+      num_thresholds: The number of thresholds to use. Must be at least 2.
+        Default is 200.
+
+    Returns:
+      An empty `AUCPR` instance with zeroed arrays of shape `(num_thresholds,)`.
+
+    Raises:
+      ValueError: If `num_thresholds` is less than 2.
+    """
+    _validate_num_thresholds(num_thresholds)
     return cls(
-        true_positives=jnp.array(0, jnp.float32),
-        false_positives=jnp.array(0, jnp.float32),
-        false_negatives=jnp.array(0, jnp.float32),
-        num_thresholds=0,
+        true_positives=jnp.zeros((num_thresholds,), jnp.float32),
+        false_positives=jnp.zeros((num_thresholds,), jnp.float32),
+        false_negatives=jnp.zeros((num_thresholds,), jnp.float32),
+        num_thresholds=num_thresholds,
     )
 
   @classmethod
@@ -415,6 +437,13 @@ class AUCPR(clu_metrics.Metric):
     )
 
   def merge(self, other: 'AUCPR') -> 'AUCPR':
+    if self.true_positives.shape != other.true_positives.shape:
+      raise ValueError(
+          'Cannot merge AUCPR metrics with different threshold shapes:'
+          f' {self.true_positives.shape} vs {other.true_positives.shape}.'
+          ' Ensure both metrics use the same `num_thresholds` (e.g., use'
+          ' `AUCPR.empty_with_thresholds(num_thresholds=...)`).'
+      )
     return type(self)(
         true_positives=self.true_positives + other.true_positives,
         false_positives=self.false_positives + other.false_positives,
@@ -468,19 +497,17 @@ class AUCPR(clu_metrics.Metric):
       pr_auc: A float scalar jax.Array that is an approximation of the area
       under the P-R curve.
     """
-    dtp = (
-        self.true_positives[: self.num_thresholds - 1] - self.true_positives[1:]
-    )
+    dtp = self.true_positives[:-1] - self.true_positives[1:]
     p = self.true_positives + self.false_positives
-    dp = p[: self.num_thresholds - 1] - p[1:]
+    dp = p[:-1] - p[1:]
     prec_slope = base.divide_no_nan(dtp, jnp.maximum(dp, 0))
     intercept = self.true_positives[1:] - prec_slope * p[1:]
 
     # recall_relative_ratio
     safe_p_ratio = jnp.where(
-        jnp.multiply(p[: self.num_thresholds - 1] > 0, p[1:] > 0),
+        jnp.multiply(p[:-1] > 0, p[1:] > 0),
         base.divide_no_nan(
-            p[: self.num_thresholds - 1],
+            p[:-1],
             jnp.maximum(p[1:], 0),
         ),
         jnp.ones_like(p[1:]),
@@ -545,12 +572,31 @@ class AUCROC(clu_metrics.Metric):
 
   @classmethod
   def empty(cls) -> 'AUCROC':
+    """Returns an empty AUCROC metric with 200 zeroed threshold counts."""
+    return cls.empty_with_thresholds(num_thresholds=200)
+
+  @classmethod
+  def empty_with_thresholds(cls, num_thresholds: int = 200) -> 'AUCROC':
+    """Returns an empty AUCROC metric with zeroed threshold counts.
+
+    Args:
+      num_thresholds: The number of thresholds to use. Must be at least 2.
+        Default is 200.
+
+    Returns:
+      An empty `AUCROC` instance with zeroed arrays of shape
+      `(num_thresholds,)`.
+
+    Raises:
+      ValueError: If `num_thresholds` is less than 2.
+    """
+    _validate_num_thresholds(num_thresholds)
     return cls(
-        true_positives=jnp.array(0, jnp.float32),
-        true_negatives=jnp.array(0, jnp.float32),
-        false_positives=jnp.array(0, jnp.float32),
-        false_negatives=jnp.array(0, jnp.float32),
-        num_thresholds=0,
+        true_positives=jnp.zeros((num_thresholds,), jnp.float32),
+        true_negatives=jnp.zeros((num_thresholds,), jnp.float32),
+        false_positives=jnp.zeros((num_thresholds,), jnp.float32),
+        false_negatives=jnp.zeros((num_thresholds,), jnp.float32),
+        num_thresholds=num_thresholds,
     )
 
   @classmethod
@@ -608,6 +654,13 @@ class AUCROC(clu_metrics.Metric):
     )
 
   def merge(self, other: 'AUCROC') -> 'AUCROC':
+    if self.true_positives.shape != other.true_positives.shape:
+      raise ValueError(
+          'Cannot merge AUCROC metrics with different threshold shapes:'
+          f' {self.true_positives.shape} vs {other.true_positives.shape}.'
+          ' Ensure both metrics use the same `num_thresholds` (e.g., use'
+          ' `AUCROC.empty_with_thresholds(num_thresholds=...)`).'
+      )
     return type(self)(
         true_positives=self.true_positives + other.true_positives,
         true_negatives=self.true_negatives + other.true_negatives,
@@ -624,7 +677,8 @@ class AUCROC(clu_metrics.Metric):
         self.false_positives, self.false_positives + self.true_negatives
     )
     # Threshold goes from 0 to 1, so trapezoid is negative.
-    return jnp.trapezoid(tp_rate, fp_rate) * -1
+    auc = jnp.trapezoid(tp_rate, fp_rate) * -1
+    return jnp.where(auc == 0, jnp.zeros_like(auc), auc)
 
 
 @flax.struct.dataclass

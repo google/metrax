@@ -101,6 +101,119 @@ class NnxWrapperTest(parameterized.TestCase):
         atol=atol,
     )
 
+  @parameterized.named_parameters(
+      ('aucpr_default', metrax.nnx.AUCPR, metrax.AUCPR, None),
+      ('aucpr_custom', metrax.nnx.AUCPR, metrax.AUCPR, 100),
+      ('aucroc_default', metrax.nnx.AUCROC, metrax.AUCROC, None),
+      ('aucroc_custom', metrax.nnx.AUCROC, metrax.AUCROC, 100),
+  )
+  def test_auc_empty_update_and_reset(self, nnx_cls, clu_cls, num_thresholds):
+    """Tests empty compute, update, and reset for NNX AUC metrics."""
+    if num_thresholds is None:
+      nnx_metric = nnx_cls()
+      expected_thresholds = 200
+    else:
+      nnx_metric = nnx_cls(num_thresholds=num_thresholds)
+      expected_thresholds = num_thresholds
+
+    self.assertEqual(nnx_metric.clu_metric.num_thresholds, expected_thresholds)
+    self.assertEqual(
+        nnx_metric.clu_metric.true_positives.shape, (expected_thresholds,)
+    )
+    empty_result = nnx_metric.compute()
+    self.assertEqual(empty_result, jnp.array(0.0, jnp.float32))
+    self.assertFalse(np.signbit(empty_result))
+
+    clu_metric = clu_cls.empty_with_thresholds(
+        num_thresholds=expected_thresholds
+    )
+    for labels, logits, weights in zip(
+        OUTPUT_LABELS, OUTPUT_PREDS_F32, SAMPLE_WEIGHTS
+    ):
+      nnx_metric.update(
+          predictions=logits,
+          labels=labels,
+          sample_weights=weights,
+      )
+      clu_metric = clu_metric.merge(
+          clu_cls.from_model_output(
+              predictions=logits,
+              labels=labels,
+              sample_weights=weights,
+              num_thresholds=expected_thresholds,
+          )
+      )
+
+    np.testing.assert_allclose(
+        nnx_metric.compute(),
+        clu_metric.compute(),
+        rtol=1e-6,
+        atol=1e-6,
+    )
+
+    nnx_metric.reset()
+    self.assertEqual(nnx_metric.clu_metric.num_thresholds, expected_thresholds)
+    np.testing.assert_array_equal(
+        nnx_metric.clu_metric.true_positives,
+        jnp.zeros((expected_thresholds,), jnp.float32),
+    )
+    reset_result = nnx_metric.compute()
+    self.assertEqual(reset_result, jnp.array(0.0, jnp.float32))
+    self.assertFalse(np.signbit(reset_result))
+
+    # Verify updates continue working with the configured num_thresholds after
+    # reset.
+    nnx_metric.update(
+        predictions=OUTPUT_PREDS_F32[0],
+        labels=OUTPUT_LABELS[0],
+        sample_weights=SAMPLE_WEIGHTS[0],
+    )
+    expected_after_reset = clu_cls.from_model_output(
+        predictions=OUTPUT_PREDS_F32[0],
+        labels=OUTPUT_LABELS[0],
+        sample_weights=SAMPLE_WEIGHTS[0],
+        num_thresholds=expected_thresholds,
+    ).compute()
+    np.testing.assert_allclose(
+        nnx_metric.compute(),
+        expected_after_reset,
+        rtol=1e-6,
+        atol=1e-6,
+    )
+
+  @parameterized.named_parameters(
+      ('aucpr', metrax.nnx.AUCPR),
+      ('aucroc', metrax.nnx.AUCROC),
+  )
+  def test_auc_mismatched_num_thresholds_raises(self, nnx_cls):
+    """Tests that mismatched `num_thresholds` during update raises."""
+    default_metric = nnx_cls()
+    with self.assertRaisesRegex(ValueError, 'num_thresholds'):
+      default_metric.update(
+          predictions=OUTPUT_PREDS_F32[0],
+          labels=OUTPUT_LABELS[0],
+          num_thresholds=100,
+      )
+
+    custom_metric = nnx_cls(num_thresholds=100)
+    with self.assertRaisesRegex(ValueError, 'num_thresholds'):
+      custom_metric.update(
+          predictions=OUTPUT_PREDS_F32[0],
+          labels=OUTPUT_LABELS[0],
+          num_thresholds=50,
+      )
+
+  @parameterized.named_parameters(
+      ('aucpr', metrax.nnx.AUCPR),
+      ('aucroc', metrax.nnx.AUCROC),
+  )
+  def test_auc_invalid_num_thresholds_raises(self, nnx_cls):
+    """Tests that invalid `num_thresholds` on initialization raises."""
+    with self.assertRaisesRegex(
+        ValueError, 'num_thresholds must be at least 2'
+    ):
+      nnx_cls(num_thresholds=1)
+
 
 if __name__ == '__main__':
   absltest.main()

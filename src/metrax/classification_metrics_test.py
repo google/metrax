@@ -20,6 +20,7 @@ os.environ['KERAS_BACKEND'] = 'jax'  # pylint: disable=g-import-not-at-top
 
 from absl.testing import absltest  # pylint: disable=g-import-not-at-top
 from absl.testing import parameterized
+import jax
 import jax.numpy as jnp
 import keras
 import metrax
@@ -78,19 +79,87 @@ class ClassificationMetricsTest(parameterized.TestCase):
   def test_aucpr_empty(self):
     """Tests the `empty` method of the `AUCPR` class."""
     m = metrax.AUCPR.empty()
-    self.assertEqual(m.true_positives, jnp.array(0, jnp.float32))
-    self.assertEqual(m.false_positives, jnp.array(0, jnp.float32))
-    self.assertEqual(m.false_negatives, jnp.array(0, jnp.float32))
-    self.assertEqual(m.num_thresholds, 0)
+    expected_zeros = jnp.zeros((200,), jnp.float32)
+    np.testing.assert_array_equal(m.true_positives, expected_zeros)
+    np.testing.assert_array_equal(m.false_positives, expected_zeros)
+    np.testing.assert_array_equal(m.false_negatives, expected_zeros)
+    self.assertEqual(m.true_positives.dtype, jnp.float32)
+    self.assertEqual(m.false_positives.dtype, jnp.float32)
+    self.assertEqual(m.false_negatives.dtype, jnp.float32)
+    self.assertEqual(m.num_thresholds, 200)
+    empty_result = m.compute()
+    self.assertEqual(empty_result, jnp.array(0.0, jnp.float32))
+    self.assertFalse(np.signbit(empty_result))
+
+    m_custom = metrax.AUCPR.empty_with_thresholds(num_thresholds=100)
+    expected_custom_zeros = jnp.zeros((100,), jnp.float32)
+    np.testing.assert_array_equal(
+        m_custom.true_positives, expected_custom_zeros
+    )
+    np.testing.assert_array_equal(
+        m_custom.false_positives, expected_custom_zeros
+    )
+    np.testing.assert_array_equal(
+        m_custom.false_negatives, expected_custom_zeros
+    )
+    self.assertEqual(m_custom.num_thresholds, 100)
+    custom_result = m_custom.compute()
+    self.assertEqual(custom_result, jnp.array(0.0, jnp.float32))
+    self.assertFalse(np.signbit(custom_result))
+
+    with self.assertRaisesRegex(
+        ValueError, 'num_thresholds must be at least 2'
+    ):
+      metrax.AUCPR.empty_with_thresholds(num_thresholds=1)
+    with self.assertRaisesRegex(
+        ValueError, 'num_thresholds must be at least 2'
+    ):
+      metrax.AUCPR.empty_with_thresholds(num_thresholds=0)
 
   def test_aucroc_empty(self):
     """Tests the `empty` method of the `AUCROC` class."""
     m = metrax.AUCROC.empty()
-    self.assertEqual(m.true_positives, jnp.array(0, jnp.float32))
-    self.assertEqual(m.true_negatives, jnp.array(0, jnp.float32))
-    self.assertEqual(m.false_positives, jnp.array(0, jnp.float32))
-    self.assertEqual(m.false_negatives, jnp.array(0, jnp.float32))
-    self.assertEqual(m.num_thresholds, 0)
+    expected_zeros = jnp.zeros((200,), jnp.float32)
+    np.testing.assert_array_equal(m.true_positives, expected_zeros)
+    np.testing.assert_array_equal(m.true_negatives, expected_zeros)
+    np.testing.assert_array_equal(m.false_positives, expected_zeros)
+    np.testing.assert_array_equal(m.false_negatives, expected_zeros)
+    self.assertEqual(m.true_positives.dtype, jnp.float32)
+    self.assertEqual(m.true_negatives.dtype, jnp.float32)
+    self.assertEqual(m.false_positives.dtype, jnp.float32)
+    self.assertEqual(m.false_negatives.dtype, jnp.float32)
+    self.assertEqual(m.num_thresholds, 200)
+    empty_result = m.compute()
+    self.assertEqual(empty_result, jnp.array(0.0, jnp.float32))
+    self.assertFalse(np.signbit(empty_result))
+
+    m_custom = metrax.AUCROC.empty_with_thresholds(num_thresholds=100)
+    expected_custom_zeros = jnp.zeros((100,), jnp.float32)
+    np.testing.assert_array_equal(
+        m_custom.true_positives, expected_custom_zeros
+    )
+    np.testing.assert_array_equal(
+        m_custom.true_negatives, expected_custom_zeros
+    )
+    np.testing.assert_array_equal(
+        m_custom.false_positives, expected_custom_zeros
+    )
+    np.testing.assert_array_equal(
+        m_custom.false_negatives, expected_custom_zeros
+    )
+    self.assertEqual(m_custom.num_thresholds, 100)
+    custom_result = m_custom.compute()
+    self.assertEqual(custom_result, jnp.array(0.0, jnp.float32))
+    self.assertFalse(np.signbit(custom_result))
+
+    with self.assertRaisesRegex(
+        ValueError, 'num_thresholds must be at least 2'
+    ):
+      metrax.AUCROC.empty_with_thresholds(num_thresholds=1)
+    with self.assertRaisesRegex(
+        ValueError, 'num_thresholds must be at least 2'
+    ):
+      metrax.AUCROC.empty_with_thresholds(num_thresholds=0)
 
   # Test the empty method for the FBetsScore class
   def test_fbeta_empty(self):
@@ -336,6 +405,190 @@ class ClassificationMetricsTest(parameterized.TestCase):
         rtol=rtol,
         atol=atol,
     )
+
+  @parameterized.named_parameters(
+      ('aucpr_default', metrax.AUCPR, 'PR', None),
+      ('aucpr_custom', metrax.AUCPR, 'PR', 100),
+      ('aucroc_default', metrax.AUCROC, 'ROC', None),
+      ('aucroc_custom', metrax.AUCROC, 'ROC', 100),
+  )
+  def test_auc_empty_merge_parity_with_keras(
+      self, metric_cls, curve, num_thresholds
+  ):
+    """Tests that merging from `empty()` matches Keras AUC."""
+    if num_thresholds is None:
+      metric = metric_cls.empty()
+      expected_thresholds = 200
+    else:
+      metric = metric_cls.empty_with_thresholds(num_thresholds=num_thresholds)
+      expected_thresholds = num_thresholds
+
+    keras_auc = keras.metrics.AUC(
+        num_thresholds=expected_thresholds, curve=curve
+    )
+    for labels, logits, weights in zip(
+        OUTPUT_LABELS, OUTPUT_PREDS_F32, SAMPLE_WEIGHTS
+    ):
+      update = metric_cls.from_model_output(
+          predictions=logits,
+          labels=labels,
+          sample_weights=weights,
+          num_thresholds=expected_thresholds,
+      )
+      metric = metric.merge(update)
+      keras_auc.update_state(labels, logits, sample_weight=weights)
+
+    np.testing.assert_allclose(
+        metric.compute(),
+        keras_auc.result(),
+        rtol=1e-5,
+        atol=1e-5,
+    )
+
+  @parameterized.named_parameters(
+      ('aucpr_default', metrax.AUCPR, 4, None),
+      ('aucpr_custom', metrax.AUCPR, 4, 100),
+      ('aucroc_default', metrax.AUCROC, 5, None),
+      ('aucroc_custom', metrax.AUCROC, 5, 100),
+  )
+  def test_auc_pytree_leaf_and_shape_parity(
+      self, metric_cls, expected_num_leaves, num_thresholds
+  ):
+    """Tests pytree leaf count and shapes match between empty and updated."""
+    if num_thresholds is None:
+      empty_metric = metric_cls.empty()
+      expected_thresholds = 200
+    else:
+      empty_metric = metric_cls.empty_with_thresholds(
+          num_thresholds=num_thresholds
+      )
+      expected_thresholds = num_thresholds
+    updated_metric = metric_cls.from_model_output(
+        predictions=OUTPUT_PREDS_F32[0],
+        labels=OUTPUT_LABELS[0],
+        sample_weights=SAMPLE_WEIGHTS[0],
+        num_thresholds=expected_thresholds,
+    )
+    merged_metric = empty_metric.merge(updated_metric)
+
+    self.assertEqual(
+        jax.tree_util.tree_structure(empty_metric),
+        jax.tree_util.tree_structure(updated_metric),
+    )
+    self.assertEqual(
+        jax.tree_util.tree_structure(empty_metric),
+        jax.tree_util.tree_structure(merged_metric),
+    )
+    empty_leaves = jax.tree_util.tree_leaves(empty_metric)
+    updated_leaves = jax.tree_util.tree_leaves(updated_metric)
+    merged_leaves = jax.tree_util.tree_leaves(merged_metric)
+    self.assertLen(empty_leaves, expected_num_leaves)
+    self.assertEqual(
+        [jnp.shape(leaf) for leaf in empty_leaves],
+        [jnp.shape(leaf) for leaf in updated_leaves],
+    )
+    self.assertEqual(
+        [jnp.shape(leaf) for leaf in empty_leaves],
+        [jnp.shape(leaf) for leaf in merged_leaves],
+    )
+    self.assertEqual(
+        [jnp.asarray(leaf).dtype for leaf in empty_leaves],
+        [jnp.asarray(leaf).dtype for leaf in merged_leaves],
+    )
+
+  @parameterized.named_parameters(
+      ('aucpr', metrax.AUCPR),
+      ('aucroc', metrax.AUCROC),
+  )
+  def test_auc_merge_mismatched_num_thresholds_raises(self, metric_cls):
+    """Tests that merging AUC metrics with mismatched thresholds raises."""
+    empty_default = metric_cls.empty()
+    update_custom = metric_cls.from_model_output(
+        predictions=OUTPUT_PREDS_F32[0],
+        labels=OUTPUT_LABELS[0],
+        num_thresholds=100,
+    )
+    with self.assertRaisesRegex(ValueError, 'num_thresholds'):
+      empty_default.merge(update_custom)
+    with self.assertRaisesRegex(ValueError, 'num_thresholds'):
+      update_custom.merge(empty_default)
+
+  @parameterized.named_parameters(
+      ('aucpr_one', metrax.AUCPR, 1),
+      ('aucpr_zero', metrax.AUCPR, 0),
+      ('aucroc_one', metrax.AUCROC, 1),
+      ('aucroc_zero', metrax.AUCROC, 0),
+  )
+  def test_auc_from_model_output_invalid_num_thresholds_raises(
+      self, metric_cls, num_thresholds
+  ):
+    """Tests that `from_model_output` rejects `num_thresholds < 2`."""
+    with self.assertRaisesRegex(
+        ValueError, 'num_thresholds must be at least 2'
+    ):
+      metric_cls.from_model_output(
+          predictions=OUTPUT_PREDS_F32[0],
+          labels=OUTPUT_LABELS[0],
+          num_thresholds=num_thresholds,
+      )
+
+  @parameterized.named_parameters(
+      ('aucpr_default_weighted', metrax.AUCPR, 'PR', 200, True),
+      ('aucpr_custom_weighted', metrax.AUCPR, 'PR', 100, True),
+      ('aucpr_default_unweighted', metrax.AUCPR, 'PR', 200, False),
+      ('aucroc_default_weighted', metrax.AUCROC, 'ROC', 200, True),
+      ('aucroc_custom_weighted', metrax.AUCROC, 'ROC', 100, True),
+      ('aucroc_default_unweighted', metrax.AUCROC, 'ROC', 200, False),
+  )
+  def test_auc_jit_scan_and_compute(
+      self, metric_cls, curve, num_thresholds, use_weights
+  ):
+    """Tests `empty()` + `merge()` + `compute()` inside `jax.jit` and `scan`."""
+
+    @jax.jit
+    def scan_and_compute(preds, labels, weights):
+      def step(carry, batch):
+        batch_preds, batch_labels, batch_weights = batch
+        update = metric_cls.from_model_output(
+            predictions=batch_preds,
+            labels=batch_labels,
+            sample_weights=batch_weights if use_weights else None,
+            num_thresholds=num_thresholds,
+        )
+        return carry.merge(update), None
+
+      if num_thresholds == 200:
+        init_metric = metric_cls.empty()
+      else:
+        init_metric = metric_cls.empty_with_thresholds(
+            num_thresholds=num_thresholds
+        )
+      final_metric, _ = jax.lax.scan(
+          step,
+          init_metric,
+          (preds, labels, weights),
+      )
+      return final_metric.compute()
+
+    preds = jnp.asarray(OUTPUT_PREDS_F32)
+    labels = jnp.asarray(OUTPUT_LABELS)
+    weights = jnp.asarray(SAMPLE_WEIGHTS)
+    result = scan_and_compute(preds, labels, weights)
+
+    keras_auc = keras.metrics.AUC(num_thresholds=num_thresholds, curve=curve)
+    sample_weights = (
+        SAMPLE_WEIGHTS if use_weights else np.ones_like(OUTPUT_LABELS)
+    )
+    for y_true, y_pred, batch_weights in zip(
+        OUTPUT_LABELS, OUTPUT_PREDS_F32, sample_weights
+    ):
+      keras_auc.update_state(y_true, y_pred, sample_weight=batch_weights)
+
+    np.testing.assert_allclose(result, keras_auc.result(), rtol=1e-5, atol=1e-5)
+
+    empty_result = scan_and_compute(preds[:0], labels[:0], weights[:0])
+    self.assertEqual(empty_result, jnp.array(0.0, jnp.float32))
+    self.assertFalse(np.signbit(empty_result))
 
   # Testing function for F-Beta classification
   # name, output true, output prediction, threshold, beta

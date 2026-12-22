@@ -23,15 +23,33 @@ NnxWrapper = nnx_wrapper.NnxWrapper
 class AUCPR(NnxWrapper):
   """An NNX class for the Metrax metric AUCPR."""
 
-  def __init__(self):
-    super().__init__(metrax.AUCPR)
+  def __init__(self, num_thresholds: int = 200):
+    super().__init__(
+        metrax.AUCPR,
+        empty_fn=metrax.AUCPR.empty_with_thresholds,
+        num_thresholds=num_thresholds,
+    )
+    self._num_thresholds = num_thresholds
+
+  def update(self, **kwargs) -> None:
+    kwargs.setdefault('num_thresholds', self._num_thresholds)
+    super().update(**kwargs)
 
 
 class AUCROC(NnxWrapper):
   """An NNX class for the Metrax metric AUCROC."""
 
-  def __init__(self):
-    super().__init__(metrax.AUCROC)
+  def __init__(self, num_thresholds: int = 200):
+    super().__init__(
+        metrax.AUCROC,
+        empty_fn=metrax.AUCROC.empty_with_thresholds,
+        num_thresholds=num_thresholds,
+    )
+    self._num_thresholds = num_thresholds
+
+  def update(self, **kwargs) -> None:
+    kwargs.setdefault('num_thresholds', self._num_thresholds)
+    super().update(**kwargs)
 
 
 class Accuracy(NnxWrapper):

@@ -14,17 +14,34 @@
 
 """A wrapper for metrax metrics to be used with NNX."""
 
+from collections.abc import Callable
+from typing import Any
+
 from flax import nnx
 
 
 class NnxWrapper(nnx.metrics.Metric):
   """A wrapper class for clu metrics to be used with NNX."""
 
-  def __init__(self, cls):
-    self.clu_metric = cls.empty()
+  def __init__(
+      self,
+      cls,
+      *,
+      empty_fn: Callable[..., Any] | None = None,
+      **empty_kwargs,
+  ):
+    self._empty_fn = empty_fn
+    self._empty_kwargs = empty_kwargs
+    if empty_fn is None:
+      self.clu_metric = cls.empty(**empty_kwargs)
+    else:
+      self.clu_metric = empty_fn(**empty_kwargs)
 
   def reset(self) -> None:
-    self.clu_metric = self.clu_metric.empty()
+    if self._empty_fn is None:
+      self.clu_metric = self.clu_metric.empty(**self._empty_kwargs)
+    else:
+      self.clu_metric = self._empty_fn(**self._empty_kwargs)
 
   def update(self, **kwargs) -> None:
     other_clu_metric = self.clu_metric.from_model_output(**kwargs)
