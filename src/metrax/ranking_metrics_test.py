@@ -52,6 +52,15 @@ OUTPUT_RELEVANCES_VS1 = np.random.randint(
 
 class RankingMetricsTest(parameterized.TestCase):
 
+  @parameterized.parameters(jnp.uint8, jnp.bool_)
+  def test_ndcg_perfect_ranking_with_binary_labels(self, dtype):
+    metric = metrax.NDCGAtK.from_model_output(
+        predictions=jnp.array([[0.1, 0.9]]),
+        labels=jnp.array([[0, 1]], dtype=dtype),
+        ks=jnp.array([1, 2]),
+    )
+    np.testing.assert_allclose(metric.compute(), [1.0, 1.0])
+
   @parameterized.named_parameters(
       (
           'averageprecisionatk_basic',
