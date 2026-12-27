@@ -55,7 +55,8 @@ class MAE(base.Average):
     Args:
       predictions: A floating point 1D vector representing the prediction
         generated from the model. The shape should be (batch_size,).
-      labels: True value. The shape should be (batch_size,).
+      labels: True value. The shape should be (batch_size,). A trailing unit
+        dimension on either input is aligned when it is the only difference.
       sample_weights: An optional floating point 1D vector representing the
         weight of each sample. The shape should be (batch_size,).
 
@@ -66,6 +67,9 @@ class MAE(base.Average):
       ValueError: If type of `labels` is wrong or the shapes of `predictions`
       and `labels` are incompatible.
     """
+    predictions, labels, sample_weights = base.align_elementwise_inputs(
+        predictions, labels, sample_weights
+    )
     return super().from_model_output(  # pyrefly: ignore[bad-return]
         values=jnp.abs(predictions - labels),
         sample_weights=sample_weights,
@@ -106,7 +110,8 @@ class MSE(base.Average):
     Args:
       predictions: A floating point 1D vector representing the prediction
         generated from the model. The shape should be (batch_size,).
-      labels: True value. The shape should be (batch_size,).
+      labels: True value. The shape should be (batch_size,). A trailing unit
+        dimension on either input is aligned when it is the only difference.
       sample_weights: An optional floating point 1D vector representing the
         weight of each sample. The shape should be (batch_size,).
 
@@ -117,6 +122,9 @@ class MSE(base.Average):
       ValueError: If type of `labels` is wrong or the shapes of `predictions`
       and `labels` are incompatible.
     """
+    predictions, labels, sample_weights = base.align_elementwise_inputs(
+        predictions, labels, sample_weights
+    )
     return super().from_model_output(  # pyrefly: ignore[bad-return]
         values=jnp.square(predictions - labels),
         sample_weights=sample_weights,
@@ -177,13 +185,17 @@ class MSLE(base.Average):
     Args:
       predictions: A floating point 1D vector representing the prediction
         generated from the model. The shape should be (batch_size,).
-      labels: True value. The shape should be (batch_size,).
+      labels: True value. The shape should be (batch_size,). A trailing unit
+        dimension on either input is aligned when it is the only difference.
       sample_weights: An optional floating point 1D vector representing the
         weight of each sample. The shape should be (batch_size,).
 
     Returns:
       Updated MSLE metric. The shape should be a single scalar.
     """
+    predictions, labels, sample_weights = base.align_elementwise_inputs(
+        predictions, labels, sample_weights
+    )
     squared_error = jnp.square(jnp.log1p(predictions) - jnp.log1p(labels))
     return super().from_model_output(  # pyrefly: ignore[bad-return]
         values=squared_error,
@@ -274,7 +286,8 @@ class RSQUARED(clu_metrics.Metric):
     Args:
       predictions: A floating point 1D vector representing the prediction
         generated from the model. The shape should be (batch_size,).
-      labels: True value. The shape should be (batch_size,).
+      labels: True value. The shape should be (batch_size,). A trailing unit
+        dimension on either input is aligned when it is the only difference.
       sample_weights: An optional floating point 1D vector representing the
         weight of each sample. The shape should be (batch_size,).
 
@@ -285,6 +298,9 @@ class RSQUARED(clu_metrics.Metric):
       ValueError: If type of `labels` is wrong or the shapes of `predictions`
       and `labels` are incompatible.
     """
+    predictions, labels, sample_weights = base.align_elementwise_inputs(
+        predictions, labels, sample_weights
+    )
     count = jnp.ones_like(labels, dtype=jnp.int32)
     squared_error = jnp.power(labels - predictions, 2)
     squared_label = jnp.power(labels, 2)

@@ -220,6 +220,29 @@ class ClassificationMetricsTest(parameterized.TestCase):
     self.assertEqual(m.norm, 'l1')
     self.assertEqual(m.compute(), jnp.array(0.0, jnp.float32))
 
+  @parameterized.product(
+      prediction_column=(False, True),
+      label_column=(False, True),
+      weights_layout=('none', 'flat', 'column'),
+  )
+  def test_accuracy_trailing_unit_dimensions(
+      self, prediction_column, label_column, weights_layout
+  ):
+    predictions = jnp.array([1, 1, 1, 0])
+    labels = jnp.array([1, 0, 1, 0])
+    weights = jnp.array([1.0, 2.0, 3.0, 4.0])
+    if prediction_column:
+      predictions = predictions[:, None]
+    if label_column:
+      labels = labels[:, None]
+    if weights_layout == 'none':
+      weights = None
+    elif weights_layout == 'column':
+      weights = weights[:, None]
+    metric = metrax.Accuracy.from_model_output(predictions, labels, weights)
+    expected = 0.75 if weights_layout == 'none' else 0.8
+    np.testing.assert_allclose(metric.compute(), expected)
+
   @parameterized.named_parameters(
       ('basic_f16', OUTPUT_LABELS, OUTPUT_PREDS_F16, SAMPLE_WEIGHTS),
       ('basic_f32', OUTPUT_LABELS, OUTPUT_PREDS_F32, SAMPLE_WEIGHTS),

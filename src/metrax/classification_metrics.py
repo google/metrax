@@ -123,7 +123,8 @@ class Accuracy(base.Average):
     """Updates the metric state with new `predictions` and `labels`.
 
     This method computes element-wise equality between `predictions` and
-    `labels`. The result of this comparison (a boolean array, treated as 1 for
+    `labels`. A single mismatching trailing unit dimension is aligned before
+    comparison. The result of this comparison (a boolean array, treated as 1 for
     True and 0 for False) is then used to update the metric's `total` and
     `count`.
 
@@ -149,6 +150,9 @@ class Accuracy(base.Average):
         comparison, or if `sample_weights` cannot be broadcast to `labels`'
         shape.
     """
+    predictions, labels, sample_weights = base.align_elementwise_inputs(
+        predictions, labels, sample_weights
+    )
     correct = predictions == labels
     count = jnp.ones_like(labels, dtype=jnp.int32)
     if sample_weights is not None:

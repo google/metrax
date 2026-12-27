@@ -143,6 +143,39 @@ class RegressionMetricsTest(parameterized.TestCase):
         atol=1e-05,
     )
 
+  @parameterized.product(
+      metric_cls=(
+          metrax.MAE,
+          metrax.MSE,
+          metrax.RMSE,
+          metrax.MSLE,
+          metrax.RMSLE,
+          metrax.RSQUARED,
+      ),
+      prediction_column=(False, True),
+      label_column=(False, True),
+      weights_layout=('none', 'flat', 'column'),
+  )
+  def test_elementwise_regression_trailing_unit_dimensions(
+      self, metric_cls, prediction_column, label_column, weights_layout
+  ):
+    predictions = jnp.array([1.0, 3.0, 4.0, 6.0])
+    labels = jnp.array([1.0, 2.0, 3.0, 4.0])
+    weights = (
+        None if weights_layout == 'none' else jnp.array([1.0, 2.0, 3.0, 4.0])
+    )
+    expected = metric_cls.from_model_output(
+        predictions, labels, weights
+    ).compute()
+    if prediction_column:
+      predictions = predictions[:, None]
+    if label_column:
+      labels = labels[:, None]
+    if weights_layout == 'column':
+      weights = weights[:, None]
+    metric = metric_cls.from_model_output(predictions, labels, weights)
+    np.testing.assert_allclose(metric.compute(), expected)
+
   def test_mse_empty(self):
     """Tests the `empty` method of the `MSE` class."""
     m = metrax.MSE.empty()
