@@ -378,11 +378,8 @@ class IoU(base.Average):
      batch.
   2. Computing IoU for each of these classes using the batch-aggregated counts:
      $IoU_{class} = \frac{TP}{TP + FP + FN + \epsilon}$.
-  3. Averaging these per-class IoU scores to get a single value for the batch.
-     - If `target_class_ids` is empty, an array of zeros of shape `(B,)`
-       (where `B` is batch size) is produced by `_calculate_iou`.
-     - Otherwise, a scalar `jnp.ndarray` (shape `()`) representing the mean
-       IoU is produced.
+  3. Averaging over classes present in the targets or predictions. If none
+     of the selected classes are present, the batch score is 0.0.
 
   **Accumulation & Final Metric:**
   This class inherits from `base.Average`. It accumulates the results from
@@ -403,8 +400,7 @@ class IoU(base.Average):
     `target_class_ids` list, True Positives (TP), False Positives (FP), and
     False Negatives (FN) are summed across all items in the input batch.
     The IoU for that class is $TP / (TP + FP + FN + \epsilon)$.
-    These per-class IoU scores are then averaged. If `target_class_ids` is
-    empty, a scalar 0.0 is returned.
+    Only classes with nonzero union contribute to the mean.
 
     Args:
       targets: Ground truth segmentation masks. Shape is `(B, H, W)`, integer
@@ -417,25 +413,25 @@ class IoU(base.Average):
 
     Returns:
       scalar `jnp.ndarray` (shape `()`) mean IoU for the batch. Returns 0.0
-      if `target_class_ids` is empty.
+      if no selected class occurs in the targets or predictions.
     """
     if target_class_ids.shape[0] == 0:
       return jnp.array(0.0, dtype=jnp.float32)
 
     def _calculate_iou_for_single_class(
         class_id: jnp.ndarray,
-    ) -> jnp.ndarray:
+    ) -> tuple[jnp.ndarray, jnp.ndarray]:
       target_is_class = targets == class_id
       pred_is_class = predictions == class_id
       intersection = jnp.sum(jnp.logical_and(target_is_class, pred_is_class))
       union = jnp.sum(jnp.logical_or(target_is_class, pred_is_class))
-      return intersection / (union + epsilon)
+      return intersection / (jnp.maximum(union, 1) + epsilon), union > 0
 
-    iou_scores_per_class = jax.vmap(_calculate_iou_for_single_class)(
+    scores, present = jax.vmap(_calculate_iou_for_single_class)(
         target_class_ids
     )
 
-    return jnp.mean(iou_scores_per_class)
+    return jnp.sum(scores) / jnp.maximum(jnp.sum(present), 1)
 
   @classmethod
   def from_model_output(  # pyrefly: ignore[bad-override]
