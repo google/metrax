@@ -73,7 +73,9 @@ class DCGAtK(base.Average):
       A 2D array (batch_size, |ks|) containing DCG@k values.
     """
     gains = jnp.power(2.0, labels.astype(jnp.float32)) - 1.0
-    score_ranks = jnp.argsort(jnp.argsort(-predictions, axis=1), axis=1) + 1
+    # Ideal DCG ranks the labels themselves, which may be unsigned or boolean.
+    order = jnp.argsort(predictions, axis=1, descending=True)
+    score_ranks = jnp.argsort(order, axis=1) + 1
     score_rank_discounts = 1.0 / jnp.log2(score_ranks.astype(jnp.float32) + 1.0)
     item_contributions = gains * score_rank_discounts
 
