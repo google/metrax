@@ -155,6 +155,22 @@ class RegressionMetricsTest(parameterized.TestCase):
     self.assertEqual(m.total, jnp.array(0, jnp.float32))
     self.assertEqual(m.count, jnp.array(0, jnp.int32))
 
+  @parameterized.named_parameters(
+      ('perfect', [5.0, 5.0, 5.0], [5.0, 5.0, 5.0], None),
+      ('imperfect', [5.0, 5.0, 5.0], [0.0, 0.0, 0.0], None),
+      ('weighted', [5.0, 5.0, 9.0], [5.0, 4.0, 9.0], [1.0, 1.0, 0.0]),
+  )
+  def test_rsquared_constant_targets(self, labels, predictions, weights):
+    metric = metrax.RSQUARED.from_model_output(
+        predictions=jnp.array(predictions),
+        labels=jnp.array(labels),
+        sample_weights=None if weights is None else jnp.array(weights),
+    )
+    expected = sklearn_metrics.r2_score(
+        labels, predictions, sample_weight=weights
+    )
+    np.testing.assert_allclose(metric.compute(), expected)
+
   def test_rsquared_empty(self):
     """Tests the `empty` method of the `RSQUARED` class."""
     m = metrax.RSQUARED.empty()

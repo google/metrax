@@ -220,6 +220,8 @@ class RSQUARED(clu_metrics.Metric):
   measures the proportion of the variance in the dependent variable that is
   explained by the independent variable(s). It is defined as 1 - SSE / SST,
   where SSE is the sum of squared errors and SST is the total sum of squares.
+  When SST is zero, the score is 1 for perfect predictions and 0 for
+  positive squared error, following scikit-learn's finite-score convention.
 
   .. math::
       R^2 = 1 - \frac{SSE}{SST}
@@ -326,7 +328,8 @@ class RSQUARED(clu_metrics.Metric):
     """
     mean = base.divide_no_nan(self.total, self.count)
     sst = self.sum_of_squared_label - self.count * jnp.power(mean, 2)
-    return 1 - base.divide_no_nan(self.sum_of_squared_error, sst)
+    score = 1 - base.divide_no_nan(self.sum_of_squared_error, sst)
+    return jnp.where((sst == 0) & (self.sum_of_squared_error > 0), 0.0, score)
 
 
 @flax.struct.dataclass
