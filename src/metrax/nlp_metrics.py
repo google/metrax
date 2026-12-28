@@ -136,6 +136,9 @@ class BLEU(clu_metrics.Metric):
       ValueError: If the shapes of `predictions` and `references` are
       incompatible.
     """
+    if len(predictions) != len(references):
+      raise ValueError('predictions and references must have the same length.')
+
     matches_by_order = [0] * max_order
     possible_matches_by_order = [0] * max_order
     pred_length = 0
@@ -372,7 +375,13 @@ class RougeBase(clu_metrics.Metric, abc.ABC):
 
     Returns:
       An instance of the ROUGE metric with accumulated scores.
+
+    Raises:
+      ValueError: If predictions and references have different batch lengths.
     """
+    if len(predictions) != len(references):
+      raise ValueError('predictions and references must have the same length.')
+
     total_precision = 0.0
     total_recall = 0.0
     total_f1 = 0.0

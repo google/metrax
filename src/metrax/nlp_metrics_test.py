@@ -51,6 +51,18 @@ class NlpMetricsTest(parameterized.TestCase):
     self.assertEqual(m.total, jnp.array(0, jnp.float32))
     self.assertEqual(m.count, jnp.array(0, jnp.float32))
 
+  @parameterized.parameters(
+      (metrax.BLEU, [["the red fox jumps"]]),
+      (metrax.RougeL, ["the red fox jumps"]),
+      (metrax.RougeN, ["the red fox jumps"]),
+  )
+  def test_mismatched_batch_lengths(self, metric, references):
+    predictions = ["the red fox jumps"]
+    with self.assertRaisesRegex(ValueError, "same length"):
+      metric.from_model_output(predictions + ["wrong answer"], references)
+    with self.assertRaisesRegex(ValueError, "same length"):
+      metric.from_model_output(predictions, references * 2)
+
   def test_bleu(self):
     """Tests that BLEU metric computes correct values."""
     references = [
