@@ -80,6 +80,12 @@ class SNR(base.Average):
           f' {target.shape}'
       )
 
+    # Float16 power sums can overflow even for samples bounded by 1.
+    if preds.dtype == jnp.float16 or target.dtype == jnp.float16:
+      dtype = jnp.result_type(preds, target, jnp.float32)
+      preds = preds.astype(dtype)
+      target = target.astype(dtype)
+
     if preds.ndim > 2:
       target = jnp.reshape(target, (target.shape[0], -1))
       preds = jnp.reshape(preds, (preds.shape[0], -1))
