@@ -58,6 +58,14 @@ AUDIO_PREDS_ZEROS = np.zeros(AUDIO_SHAPE_ZEROS).astype(np.float32)
 
 class AudioMetricsTest(parameterized.TestCase):
 
+  def test_snr_long_float16_signal(self):
+    targets = jnp.tile(jnp.array([[1.0, -1.0]], dtype=jnp.float16), (1, 32768))
+    metric = metrax.SNR.from_model_output(
+        predictions=targets * 0.5, targets=targets
+    )
+    # Half-amplitude predictions give a signal-to-noise power ratio of 4.
+    np.testing.assert_allclose(metric.compute(), 10 * np.log10(4), rtol=1e-5)
+
   @parameterized.named_parameters(
       (
           'snr_1d_noisy_false_zero_mean',
