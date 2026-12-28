@@ -39,6 +39,20 @@ class NlpMetricsTest(parameterized.TestCase):
     self.assertEqual(m.translation_length, jnp.array(0, jnp.float32))
     self.assertEqual(m.reference_length, jnp.array(0, jnp.float32))
 
+  @parameterized.named_parameters(
+      ("non_target_masked", 0, None, 2.0),
+      ("target_masked", 2, None, np.inf),
+      ("zero_weight_masked_target", 2, [1.0, 0.0], 2.0),
+  )
+  def test_perplexity_masked_logits(self, label, weights, expected):
+    metric = metrax.Perplexity.from_model_output(
+        predictions=jnp.array([[[0.0, 0.0, -jnp.inf], [0.0, 0.0, -jnp.inf]]]),
+        labels=jnp.array([[0, label]]),
+        sample_weights=None if weights is None else jnp.array([weights]),
+        from_logits=True,
+    )
+    np.testing.assert_allclose(metric.compute(), expected)
+
   def test_perplexity_empty(self):
     """Tests the `empty` method of the `Perplexity` class."""
     m = metrax.Perplexity.empty()
