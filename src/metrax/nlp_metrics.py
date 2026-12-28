@@ -279,11 +279,16 @@ class Perplexity(clu_metrics.Metric):
       predictions = jnp.clip(predictions, epsilon, 1.0 - epsilon)
       log_prob = jnp.log(predictions)
 
-    labels_one_hot = jax.nn.one_hot(labels, predictions.shape[-1], axis=-1)
-    crossentropy = -jnp.sum(labels_one_hot * log_prob, axis=-1)
+    # Masked logits can have log probability -inf. Select the target instead
+    # of multiplying zero by -inf for every masked non-target token.
+    is_target = jax.nn.one_hot(labels, predictions.shape[-1], dtype=jnp.bool_)
+    crossentropy = -jnp.sum(
+        jnp.where(is_target, log_prob, jnp.float32(0)), axis=-1
+    )
 
     if sample_weights is not None:
       num_tokens = jnp.sum(sample_weights)
+      crossentropy = jnp.where(sample_weights == 0, 0.0, crossentropy)
       crossentropy = crossentropy * sample_weights
     else:
       num_tokens = jnp.array(labels.size)
